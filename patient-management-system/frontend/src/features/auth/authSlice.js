@@ -1,14 +1,18 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice, isAnyOf } from '@reduxjs/toolkit';
 import api, { getError } from '../../api/axios';
 
-export const login = createAsyncThunk('auth/login', async (credentials, { rejectWithValue }) => {
-  try {
-    const { data } = await api.post('/auth/login', credentials);
-    return data.data; // { token, user }
-  } catch (err) {
-    return rejectWithValue(getError(err));
-  }
-});
+const authThunk = (name, url) =>
+  createAsyncThunk(`auth/${name}`, async (body, { rejectWithValue }) => {
+    try {
+      const { data } = await api.post(url, body);
+      return data.data; // { token, user }
+    } catch (err) {
+      return rejectWithValue(getError(err));
+    }
+  });
+
+export const login = authThunk('login', '/auth/login');
+export const register = authThunk('register', '/auth/register');
 
 const token = localStorage.getItem('token');
 const savedUser = localStorage.getItem('user');
@@ -36,11 +40,11 @@ const authSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(login.pending, (state) => {
+      .addMatcher(isAnyOf(login.pending, register.pending), (state) => {
         state.loading = true;
         state.error = null;
       })
-      .addCase(login.fulfilled, (state, { payload }) => {
+      .addMatcher(isAnyOf(login.fulfilled, register.fulfilled), (state, { payload }) => {
         state.loading = false;
         state.user = payload.user;
         state.token = payload.token;
@@ -48,7 +52,7 @@ const authSlice = createSlice({
         localStorage.setItem('token', payload.token);
         localStorage.setItem('user', JSON.stringify(payload.user));
       })
-      .addCase(login.rejected, (state, { payload }) => {
+      .addMatcher(isAnyOf(login.rejected, register.rejected), (state, { payload }) => {
         state.loading = false;
         state.error = payload;
       });

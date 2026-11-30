@@ -28,4 +28,13 @@ export class UsersService implements OnModuleInit {
       select: ['id', 'name', 'email', 'password'],
     });
   }
+
+  async create(name: string, email: string, password: string) {
+    const user = this.repo.create({
+      name,
+      email,
+      password: await bcrypt.hash(password, 10),
+    });
+    return this.repo.save(user);
+  }
 }

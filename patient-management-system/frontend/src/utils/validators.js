@@ -8,6 +8,16 @@ export const validateLogin = ({ email, password }) => {
   return e;
 };
 
+export const validateRegister = ({ name, email, password, confirm }) => {
+  const e = {};
+  if (!name.trim()) e.name = 'Name is required';
+  if (!email.trim()) e.email = 'Email is required';
+  else if (!EMAIL_RE.test(email)) e.email = 'Invalid email';
+  if (password.length < 6) e.password = 'Password must be at least 6 characters';
+  if (confirm !== password) e.confirm = 'Passwords do not match';
+  return e;
+};
+
 export const validatePatient = (f) => {
   const e = {};
   if (!f.name.trim()) e.name = 'Name is required';
