@@ -1,332 +1,317 @@
-# Distributed Task Execution Engine
+# Patient Management System
 
-A background job system built from scratch. Clients submit jobs over a REST API, a pool of workers runs them, and the engine handles priorities, retries, dependencies and worker crashes. Think of it as a small, readable version of what Celery or Sidekiq do internally.
-
-**Live demo (Render free tier):** https://distributed-task-engine.onrender.com/docs
-
-> The demo sleeps when idle, so the first request can take about a minute. The job types are simulated ML workloads. The engine around them is the real part.
-
-![Architecture](docs/images/architecture.png)
-
----
-
-## Why this exists
-
-Every backend eventually needs to run slow work (reports, emails, ML jobs) without making the caller wait. I wanted to learn what happens when a worker dies halfway through a job, so I built the queue, the workers, the recovery logic and the monitoring myself, and tested the failure cases.
+A full-stack Patient Management System built to manage patient records, billing, and online payments through a centralized application. The system integrates a React frontend, Redux Toolkit for state management, a NestJS backend, PostgreSQL for data persistence, and Razorpay for online payment processing.
 
 ## Features
 
-- **Priority scheduling** with Redis sorted sets (priorities 0 to 9, first-in first-out inside a priority)
-- **Atomic job claiming** with a Redis Lua script plus a Postgres row lock, so two workers never run the same job
-- **Retries** with exponential backoff and jitter, then a **dead-letter queue**
-- **Dead-worker recovery**: workers send heartbeats, and the jobs of a worker that goes silent are requeued
-- **At-least-once delivery** with **idempotency keys** to prevent duplicate submissions
-- **Job dependencies (DAG)** with cycle detection on submit and fail-fast when a parent fails
-- **Timeouts, cancellation, per-worker concurrency limits and per-job-type rate limits**
-- **Load-aware assignment**: workers report CPU, memory and running-job count
-- **Observability**: Prometheus metrics, a Grafana dashboard, structured JSON logs and request ids
-- **Health probes**: `/health/live` and `/health/ready`
-- **Packaged and deployable**: Docker, docker-compose, Render, and local Kubernetes manifests
+### Authentication
+- User login with email and password
+- Form validation and error handling
+- Redux-based authentication state
+- Protected application routes
+- Logout functionality
+
+### Dashboard
+- Total patient count
+- Recently added patients
+- Total number of bills
+- Total paid amount
+- Total pending amount
+- Quick navigation to patient management and billing
+
+### Patient Management
+- Add new patient records
+- View all patients
+- View individual patient details
+- Edit existing patient information
+- Delete patients with confirmation
+- Search patients by name
+- Filter patients by gender
+- Form validation
+
+### Billing Management
+- Create patient bills
+- Associate bills with patients
+- Add service descriptions, amount and tax
+- Calculate total bill amount
+- View, edit and delete bills
+- Track payment status
+- View bill details
+
+### Payment Integration
+- Razorpay Checkout integration
+- Backend-generated Razorpay orders
+- Payment signature verification
+- Secure payment processing
+- Automatic bill status updates after verified payments
+- Payment history and details
+- Payment status tracking
+
+### Error Handling
+- Login validation
+- Invalid email and input validation
+- Duplicate patient email handling
+- Patient and bill not found handling
+- API and network error handling
+- Payment failure handling
+- Payment signature verification errors
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React.js, JavaScript |
+| State Management | Redux Toolkit |
+| Routing | React Router |
+| Backend | Node.js, NestJS |
+| API | REST APIs |
+| Database | PostgreSQL |
+| ORM | TypeORM / Prisma |
+| Payments | Razorpay |
+| Authentication | JWT |
+| Tools | Git, GitHub, Postman |
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    C[Client] -->|POST /jobs| API[FastAPI API]
-    API -->|persist job| PG[(PostgreSQL)]
-    API -->|enqueue| R[(Redis<br/>priority + delayed queues)]
-    R -->|atomic claim| W1[Worker 1]
-    R -->|atomic claim| W2[Worker 2]
-    R -->|atomic claim| W3[Worker N]
-    W1 -->|results, attempts| PG
-    W2 -->|results, attempts| PG
-    W3 -->|results, attempts| PG
-    HB[Heartbeat monitor] -->|dead worker: requeue jobs| R
-    API -->|/metrics| P[Prometheus]
-    P --> G[Grafana]
+flowchart TD
+    A[React Frontend] --> B[Redux Toolkit]
+    B --> C[REST API]
+    C --> D[NestJS Backend]
+    D --> E[Controllers]
+    E --> F[Services]
+    F --> G[PostgreSQL]
+    F --> H[Razorpay API]
+    H --> I[Payment Verification]
+    I --> G
 ```
 
-**Postgres is the source of truth** for every job and attempt. **Redis holds what is waiting to run** and handles fast, atomic claims.
+## Application Modules
 
-### Job lifecycle
+### Authentication Module
+Handles user login, authentication, session state and protected routes.
 
-```mermaid
-stateDiagram-v2
-    [*] --> PENDING
-    PENDING --> QUEUED
-    QUEUED --> RUNNING
-    RUNNING --> SUCCEEDED
-    RUNNING --> FAILED
-    FAILED --> QUEUED: retry after backoff
-    FAILED --> DEAD: retries exhausted
-    QUEUED --> CANCELLED
-    SUCCEEDED --> [*]
-    DEAD --> [*]
-```
+### Patient Module
+Manages patient records, including creation, retrieval, updates, deletion, searching and filtering.
 
-Each execution try is stored as an **attempt** (worker, start and finish time, error, duration), so a job's full history is visible.
+### Billing Module
+Handles bill creation, bill management, tax calculations and payment status tracking.
 
-## Tech stack
+### Payment Module
+Integrates Razorpay for order creation, payment processing and server-side payment verification.
 
-| Area | Tools |
+## Database Schema
+
+The application uses PostgreSQL with relational data structures.
+
+### Users
+| Field | Description |
 |---|---|
-| API | Python, FastAPI, Pydantic |
-| Queue and coordination | Redis (sorted sets, Lua scripts) |
-| Storage | PostgreSQL, SQLAlchemy 2.0 (async), Alembic |
-| Monitoring | Prometheus, Grafana, structured JSON logging |
-| Packaging and deploy | Docker, docker-compose, Render, Kubernetes (local) |
-| Testing and CI | pytest, GitHub Actions |
+| id | Primary key |
+| name | User name |
+| email | Unique email |
+| password | Hashed password |
+| created_at | Account creation timestamp |
 
-## Job types
-
-| `job_type` | Purpose |
+### Patients
+| Field | Description |
 |---|---|
-| `model_training` | Simulated ML training |
-| `model_inference` | Simulated prediction |
-| `batch_scoring` | Simulated scoring of many records |
-| `sleep` | Waits for a set time (handy for demos and tests) |
-| `failing_task` | Always fails, to exercise retries and the dead-letter queue |
+| id | Primary key |
+| name | Patient name |
+| age | Patient age |
+| gender | Patient gender |
+| phone | Contact number |
+| email | Patient email |
+| address | Patient address |
+| created_at | Record creation timestamp |
+| updated_at | Last updated timestamp |
 
-Add your own by registering a function:
-
-```python
-from app.tasks.registry import register_task
-
-@register_task("send_report")
-async def send_report(payload: dict) -> dict:
-    ...
-    return {"status": "sent"}
-```
-
-## API
-
-| Method and path | What it does |
+### Bills
+| Field | Description |
 |---|---|
-| `POST /jobs` | Submit a job |
-| `GET /jobs` | List jobs, with filters |
-| `GET /jobs/{id}` | Job status, result and attempts |
-| `POST /jobs/{id}/cancel` | Cancel a job (409 if it already finished) |
-| `POST /jobs/dag` | Submit a batch of dependent jobs |
-| `GET /workers` | Registered workers and their health |
-| `GET /metrics` | Prometheus metrics |
-| `GET /health`, `/health/live`, `/health/ready` | Health checks |
+| id | Primary key |
+| patient_id | Foreign key referencing patient |
+| description | Service description |
+| amount | Base amount |
+| tax | Tax amount |
+| total_amount | Final bill amount |
+| payment_status | Pending, Paid, Failed or Cancelled |
+| created_at | Bill creation timestamp |
+| updated_at | Last updated timestamp |
 
-Interactive docs are at `/docs`.
-
-### Example
-
-```bash
-# Submit a job
-curl -X POST https://distributed-task-engine.onrender.com/jobs \
-  -H "Content-Type: application/json" \
-  -d '{"job_type": "model_inference", "payload": {}, "priority": 5}'
-
-# Check it (use the id from the response)
-curl https://distributed-task-engine.onrender.com/jobs/<id>
-```
-
-If an API key is configured, add `-H "X-API-Key: <key>"`.
-
-A job with a dependency:
-
-```json
-{
-  "job_type": "batch_scoring",
-  "payload": {},
-  "priority": 5,
-  "depends_on": ["<id of a job that already exists>"]
-}
-```
-
-Leave out `depends_on` and `idempotency_key` unless you have real values. A fake parent id returns `400`, and reusing an idempotency key returns the existing job.
-
-## Quick start
-
-### Option 1: Docker Compose (easiest)
-
-```bash
-git clone https://github.com/Aadhi-07/distributed-task-engine.git
-cd distributed-task-engine
-docker compose up --build
-```
-
-Then open http://localhost:8000/docs.
-
-### Option 2: Run locally
-
-Requires Python 3.12+, Redis and PostgreSQL.
-
-```bash
-python -m venv .venv
-# Windows: .\.venv\Scripts\Activate.ps1      Linux/Mac: source .venv/bin/activate
-pip install -r requirements.txt
-
-cp .env.example .env        # set DATABASE_URL and REDIS_URL
-
-python -m alembic upgrade head
-python -m uvicorn app.main:app --reload     # terminal 1: API
-python -m app.worker                        # terminal 2 (and 3, 4...): workers
-```
-
-### Configuration
-
-| Variable | Purpose |
+### Payments
+| Field | Description |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string. `postgresql://` is converted to `postgresql+asyncpg://` automatically. |
-| `REDIS_URL` | Redis connection string |
-| `API_KEY` | Optional. When set, `/jobs*` and `/workers` require an `X-API-Key` header. |
+| id | Primary key |
+| bill_id | Foreign key referencing bill |
+| razorpay_order_id | Razorpay order identifier |
+| razorpay_payment_id | Razorpay payment identifier |
+| razorpay_signature | Payment signature |
+| amount | Payment amount |
+| payment_status | Payment status |
+| created_at | Payment creation timestamp |
+| updated_at | Last updated timestamp |
 
-See `.env.example` for the full list.
+## API Endpoints
 
-## Monitoring with Prometheus and Grafana
+### Authentication
 
-```bash
-docker compose -f docker-compose.monitoring.yml up
-```
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/auth/login` | Authenticate user |
 
-- Grafana: http://localhost:3000 (user `admin`)
-- Prometheus: http://localhost:9090 (check **Status, Targets**)
+### Patients
 
-The monitoring stack scrapes the `/metrics` endpoint of the API, so it can watch a local instance or the live Render deployment (change the target in `monitoring/prometheus/prometheus.monitoring.yml`).
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/patients` | Retrieve all patients |
+| GET | `/patients/:id` | Retrieve patient details |
+| POST | `/patients` | Create a patient |
+| PATCH | `/patients/:id` | Update patient details |
+| DELETE | `/patients/:id` | Delete a patient |
 
-The dashboard shows active workers, queue depth, running jobs, retries, dead-letter queue size, failure rate, throughput, and p50, p95 and p99 execution latency.
+### Bills
 
-![Grafana dashboard](docs/images/grafana-dashboard.png)
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/bills` | Retrieve all bills |
+| GET | `/bills/:id` | Retrieve bill details |
+| POST | `/bills` | Create a bill |
+| PATCH | `/bills/:id` | Update bill details |
+| DELETE | `/bills/:id` | Delete a bill |
 
-**Note on metrics:** workers run in separate processes from the API, so their in-memory counters never reach the API's `/metrics`. Completed-job counts and duration histograms are therefore computed from PostgreSQL at scrape time (`task_engine_db_*` metrics).
+### Payments
 
-## Kubernetes (local)
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/payments/create-order` | Create Razorpay order |
+| POST | `/payments/verify` | Verify payment signature |
+| GET | `/payments/:id` | Retrieve payment details |
 
-The `k8s/` folder runs the whole engine on Docker Desktop's local Kubernetes: Postgres, Redis, a migration Job, the API, and 3 worker replicas, with health probes and small resource limits.
+> Actual routes may vary depending on the implementation.
 
-```bash
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/
-kubectl get pods -n task-engine
-kubectl port-forward -n task-engine service/task-engine-api 8000:8000
-```
+## Payment Flow
 
-Prometheus and Grafana for the cluster are in `k8s/monitoring/`:
+1. User selects a pending bill.
+2. Frontend sends a request to the NestJS backend to create a Razorpay order.
+3. Backend validates the bill and creates an order using Razorpay.
+4. Razorpay Order ID is returned to the frontend.
+5. Razorpay Checkout opens.
+6. User completes the payment.
+7. Payment details are submitted to the backend.
+8. Backend verifies the payment signature using the Razorpay secret key.
+9. Payment information is stored in PostgreSQL.
+10. Bill status is updated to Paid after successful verification.
 
-```bash
-kubectl create configmap grafana-dashboard-task-engine -n task-engine \
-  --from-file=monitoring/grafana/dashboards/
-kubectl apply -f k8s/monitoring/
-kubectl port-forward -n task-engine service/grafana 3000:3000
-```
+## Installation & Setup
 
-Try a failure: delete a worker pod and watch Kubernetes replace it while the engine requeues its job.
+### Prerequisites
 
-```bash
-kubectl delete pod -n task-engine <worker-pod> --grace-period=0 --force
-```
+- Node.js
+- npm
+- PostgreSQL
+- Git
+- Razorpay account
 
-## Deploying to Render
-
-The live demo runs on Render's free tier: a Python web service, Key Value (Redis) and Postgres.
-
-- Build command: `pip install -r requirements.txt`
-- Start command (the worker runs in the same service, because Render has no free background workers):
-
-```bash
-python -m app.worker & python -m alembic upgrade head && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
-```
-
-- Environment variables: `DATABASE_URL`, `REDIS_URL` (use the internal URLs), and `API_KEY`.
-
-**Free-tier limits to know about:** the service sleeps after about 15 minutes idle, Key Value does not persist data, the free Postgres expires after 30 days, and a single worker has no redundancy.
-
-## Testing
-
-```bash
-python -m pytest -q
-```
-
-The suite has more than 60 tests, including:
-
-- priority ordering and first-in first-out ordering within a priority
-- atomic claiming with several workers and no duplicate execution
-- retries, backoff and the dead-letter queue
-- timeouts and cancellation
-- DAG cycle detection, diamond dependencies and fail-fast on a failed parent
-- dead-worker detection and requeue
-- **chaos tests**: a worker killed mid-job and a Redis disconnect, verifying no job is lost
-
-Redis and Postgres must be running. Stop any stray workers first, because they share the same queue and can disturb the concurrency tests.
-
-## Benchmarks
-
-Measured on my laptop, run in-process with simulated short jobs:
-
-| Test | Result |
-|---|---|
-| 1,000 jobs, 6 workers x 4 slots | 1,000 succeeded, 0 failed |
-| Processing throughput | about 42 jobs per second |
-| Job submission throughput | about 25 jobs per second |
-| Live Render smoke test, 30 jobs | 30 succeeded, 0 failed |
-| Execution time on Render | median about 180 ms, nearly all under 500 ms |
+### 1. Clone the Repository
 
 ```bash
-python benchmarks/load_test_runner.py                     # local, in-process
-python scripts/http_load.py --base-url http://localhost:8000 --jobs 100 --concurrency 10   # over HTTP
+git clone https://github.com/Aadhi-07/Patient-Management-System.git
+cd Patient-Management-System
 ```
 
-What these numbers do and don't mean:
+### 2. Backend Setup
 
-- The bottleneck was **job submission** (API and database writes), not the workers.
-- Only 24 jobs ran at the same time. The other 976 waited in the queue, so the scheduling latency in the report is mostly queue backlog.
-- Jobs are short and simulated, and everything ran on one machine. This shows the engine's behaviour, not production capacity.
-- p95 and p99 come from Prometheus histogram buckets, so they are estimates (for example "under 500 ms").
+Navigate to the backend directory:
 
-## Design decisions
-
-- **Redis sorted sets for the queue.** The score encodes priority and enqueue time, giving ordered atomic pops in O(log n).
-- **Lua claim plus a Postgres row lock.** Redis makes the pop atomic. The row lock makes the state change from QUEUED to RUNNING safe.
-- **At-least-once, not exactly-once.** A worker can crash after doing the work but before recording it, so retries are necessary. Idempotency keys and idempotent tasks make duplicates harmless.
-- **Jitter on retries.** Without it, jobs that failed together retry together and cause a spike.
-- **Postgres as the source of truth.** The queue can be rebuilt from it, and job history is queryable.
-
-## Project structure
-
-```
-app/
-  api/         HTTP routes (jobs, workers, health, metrics)
-  core/        config, database, Redis, logging, metrics
-  models/      Job, JobAttempt, JobDependency, Worker
-  scheduler/   priority queue, retries, heartbeats, DAG, rate limiter, load balancer
-  services/    job and worker services
-  tasks/       task registry and the simulated workloads
-  worker/      worker process and executor
-benchmarks/    local load test
-scripts/       HTTP load generator
-migrations/    Alembic migrations
-monitoring/    Prometheus and Grafana configuration and dashboard
-k8s/           Kubernetes manifests
-docker/        Dockerfiles
-tests/         unit, integration and chaos tests
-docs/          design notes and images
+```bash
+cd backend
+npm install
 ```
 
-## Limitations
+Create a `.env` file in the backend directory:
 
-- The job types are simulated. No real model runs.
-- The Render demo has a single worker and free-tier infrastructure.
-- Authentication is a single optional API key. There are no per-user accounts.
-- Prometheus and Grafana run on my machine (or in a local cluster), not hosted online.
-- The Kubernetes setup is local, with no autoscaling yet.
+```env
+DATABASE_URL=postgresql://username:password@localhost:5432/patient_management
 
-## Roadmap
+JWT_SECRET=your_jwt_secret
 
-- Autoscale workers on queue depth (HPA or KEDA)
-- Prometheus alert rules (no workers alive, dead-letter queue above zero, high failure rate)
-- A small Python client library and webhooks for job completion
-- Redis Streams or a visibility timeout for claiming
-- Per-user authentication and rate limiting
+RAZORPAY_KEY_ID=your_razorpay_key_id
+RAZORPAY_KEY_SECRET=your_razorpay_key_secret
+
+PORT=3000
+```
+
+Start the backend:
+
+```bash
+npm run start:dev
+```
+
+### 3. Frontend Setup
+
+Navigate to the frontend directory:
+
+```bash
+cd frontend
+npm install
+```
+
+Create a `.env` file:
+
+```env
+VITE_API_URL=http://localhost:3000
+```
+
+Start the frontend:
+
+```bash
+npm run dev
+```
+
+### 4. Database Setup
+
+Create a PostgreSQL database:
+
+```sql
+CREATE DATABASE patient_management;
+```
+
+Configure the database connection in the backend environment variables and run the project's migrations or schema setup.
+
+## Redux State Management
+
+Redux Toolkit is used to manage shared application state across components.
+
+- **Authentication:** Logged-in user and authentication state.
+- **Patients:** Patient records, loading state and API errors.
+- **Billing:** Bill records and billing-related operations.
+- **Payments:** Payment status, processing state and errors.
+
+Redux provides a centralized state store, making it easier to synchronize application data, handle API operations and update the UI after successful mutations.
+
+## Security
+
+- Backend validation of incoming requests
+- Protected routes and authentication guards
+- Secure password handling
+- Server-side Razorpay payment verification
+- Secret credentials stored in environment variables
+- Frontend never exposes the Razorpay secret key
+- Database constraints and relational integrity
+
+## Future Enhancements
+
+- Pagination and sorting
+- Role-based access control
+- Invoice PDF generation and downloads
+- Razorpay webhook integration
+- Automated testing
+- Advanced patient search
+- Swagger API documentation
 
 ## Author
 
-**Aadhithiya J**
+**Aadhi J**
 
-- GitHub: [github.com/Aadhi-07](https://github.com/Aadhi-07)
-- LinkedIn: [linkedin.com/in/aadhithiya-j-8a0671292](https://linkedin.com/in/aadhithiya-j-8a0671292)
-- Portfolio: [aadhithiya-portfolio-07.vercel.app](https://aadhithiya-portfolio-07.vercel.app)
+[GitHub](https://github.com/Aadhi-07)
