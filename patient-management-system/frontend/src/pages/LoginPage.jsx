@@ -1,5 +1,5 @@
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { clearAuthError, login } from '../features/auth/authSlice';
 import { validateLogin } from '../utils/validators';
@@ -51,7 +51,9 @@ export default function LoginPage() {
         <button className="btn btn-block" disabled={loading}>
           {loading ? 'Signing in...' : 'Login'}
         </button>
-        <p className="muted center">Demo: admin@example.com / Admin@123</p>
+        {/* <p className="muted center">
+  New here? <Link to="/register">Create an account</Link>
+</p> */}
       </form>
     </div>
   );
